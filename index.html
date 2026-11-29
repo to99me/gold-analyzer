@@ -24,7 +24,7 @@ button{cursor:pointer}
 .metric strong{display:block;font-size:19px;margin-top:6px}
 .signal{text-align:center;font-size:25px;font-weight:bold;padding:15px;border-radius:10px;background:#26364c}
 .green{color:#55d69a}.red{color:#ff7777}.yellow{color:#f3c65e}
-#chart{height:620px;width:100%}
+#chart{height:430px;width:100%}
 h2{font-size:16px;margin:0 0 12px}
 footer{color:#8492a5;font-size:11px;line-height:1.7;padding:10px}
 </style>
@@ -47,7 +47,7 @@ footer{color:#8492a5;font-size:11px;line-height:1.7;padding:10px}
 
 <section class="panel">
 <div class="row">
-<h2>PRICE CHART</h2>
+<h2>GOLD PRICE · INTEGRATED CHART</h2>
 <select id="timeframe">
 <option value="15m">15分足</option>
 <option value="1h">1時間足</option>
@@ -55,8 +55,15 @@ footer{color:#8492a5;font-size:11px;line-height:1.7;padding:10px}
 <option value="1d">日足</option>
 </select>
 </div>
-<div id="chart"></div>
-<div class="muted">チャート提供：TradingView</div>
+<div id="chart" style="height:430px;width:100%;position:relative;background:#111b29;border-radius:9px;overflow:hidden">
+ <canvas id="mainChartCanvas" style="display:block;width:100%;height:430px"></canvas>
+</div>
+<div class="muted" style="line-height:1.8;margin-top:8px">
+ <span style="color:#f3c65e">▲▼ Major</span> 大きな波　
+ <span style="color:#48c7e8">▲▼ Minor</span> 細かい波　
+ <span style="color:#e8c15a">━ Fibonacci</span> 自動フィボナッチ
+</div>
+<div class="muted" id="chartStatus" style="margin-top:4px">チャートデータ取得待ち</div>
 </section>
 
 <section class="panel" id="mtfPanel">
@@ -77,16 +84,7 @@ footer{color:#8492a5;font-size:11px;line-height:1.7;padding:10px}
  <div class="muted" style="margin-top:8px">15分足の終値ブレイク後、リテストと反転足を確認。1時間足と方向が一致しない場合は見送り。損切り・利確は参考値です。</div>
 </section>
 
-<section class="panel" id="smcPanel">
- <div class="row"><h2>SMC DATA · 15分足</h2><span class="muted" id="swingStatus">検出待ち</span></div>
- <div class="metric" style="margin-top:10px">
-  <div class="muted">AUTO FIBONACCI · MAJOR SWING</div>
-  <strong id="fibDirection">確定スウィング待ち</strong>
-  <div class="muted" id="fibAnchor" style="margin-top:5px">--</div>
-  <div class="muted" id="fibLevels" style="line-height:1.9;margin-top:7px">Majorの高値・安値が交互に確定すると表示します</div>
- </div>
- <div class="muted" style="line-height:1.7;margin-top:8px">独立したスイング図は一旦非表示。高安値・フィボナッチの情報は、今後メインチャートへ統合するための準備データとして保持します。</div>
-</section>
+
 
 
 <section class="panel">
@@ -128,26 +126,65 @@ footer{color:#8492a5;font-size:11px;line-height:1.7;padding:10px}
 const $=id=>document.getElementById(id);
 let candles=[];
 
-function loadChart(){
- const tf=$("timeframe").value;
- const interval=tf==="15m"?"15":tf==="1d"?"1D":"60";
- const symbol="OANDA:XAUUSD";
- $("chart").innerHTML="";
- const s=document.createElement("script");
- s.src="https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js";
- s.async=true;
- s.innerHTML=JSON.stringify({
-  autosize:true,symbol:symbol,interval:interval,
-  timezone:"Asia/Tokyo",theme:"dark",style:"1",
-  locale:"ja",allow_symbol_change:true,
-  hide_side_toolbar:false,withdateranges:true,
-  studies:["MASimple@tv-basicstudies","RSI@tv-basicstudies","MACD@tv-basicstudies"],
-  support_host:"https://www.tradingview.com"
+
+function drawMainChart(raw){
+ const canvas=$("mainChartCanvas"),status=$("chartStatus");
+ if(!canvas)return;
+ const rect=canvas.getBoundingClientRect(),dpr=window.devicePixelRatio||1;
+ const w=Math.max(300,rect.width),h=430;
+ canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
+ const ctx=canvas.getContext("2d");ctx.setTransform(dpr,0,0,dpr,0,0);
+ ctx.clearRect(0,0,w,h);ctx.fillStyle="#111b29";ctx.fillRect(0,0,w,h);
+ const points=(raw||[]).filter(p=>Number.isFinite(Number(p.h))&&Number.isFinite(Number(p.l))&&Number.isFinite(Number(p.o))&&Number.isFinite(Number(p.c))).slice(-100);
+ if(points.length<5){ctx.fillStyle="#9eabbc";ctx.font="13px sans-serif";ctx.fillText("ローソク足データを取得しています",16,28);return;}
+ const overlay=typeof getChartOverlay==="function"?getChartOverlay(raw):null;
+ let min=Math.min(...points.map(p=>Number(p.l))),max=Math.max(...points.map(p=>Number(p.h)));
+ const fib=overlay?.fib;
+ if(fib?.levels)fib.levels.forEach(x=>{if(x.price>min-(max-min)*.08&&x.price<max+(max-min)*.08){min=Math.min(min,x.price);max=Math.max(max,x.price);}});
+ const pad={l:9,r:58,t:18,b:30},pw=w-pad.l-pad.r,ph=h-pad.t-pad.b;
+ const span=Math.max(max-min,0.01),top=max+span*.06,bottom=min-span*.06;
+ const y=v=>pad.t+(top-v)/(top-bottom)*ph;
+ const step=pw/points.length,body=Math.max(2,Math.min(9,step*.62));
+ ctx.strokeStyle="#26364c";ctx.lineWidth=1;ctx.font="10px sans-serif";ctx.fillStyle="#9eabbc";
+ for(let i=0;i<=4;i++){const yy=pad.t+ph*i/4,price=top-(top-bottom)*i/4;ctx.beginPath();ctx.moveTo(pad.l,yy);ctx.lineTo(w-pad.r,yy);ctx.stroke();ctx.fillText(price.toFixed(1),w-pad.r+5,yy+3);}
+ if(fib?.levels){
+  fib.levels.forEach(level=>{
+   if(level.price<bottom||level.price>top)return;
+   const yy=y(level.price),major=level.ratio===.618;
+   ctx.save();ctx.strokeStyle=major?"#f3c65e":"rgba(157,181,210,.48)";ctx.lineWidth=major?1.5:1;ctx.setLineDash(major?[]:[4,4]);
+   ctx.beginPath();ctx.moveTo(pad.l,yy);ctx.lineTo(w-pad.r,yy);ctx.stroke();ctx.setLineDash([]);
+   ctx.fillStyle=major?"#f3c65e":"#b7c5d8";ctx.fillText((level.ratio*100).toFixed(1)+"%",pad.l+3,yy-3);ctx.restore();
+  });
+ }
+ points.forEach((p,i)=>{
+  const x=pad.l+step*(i+.5),o=Number(p.o),c=Number(p.c),hi=Number(p.h),lo=Number(p.l);
+  const color=c>=o?"#55d69a":"#ff7777";ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(x,y(hi));ctx.lineTo(x,y(lo));ctx.stroke();
+  const yy1=y(Math.max(o,c)),yy2=y(Math.min(o,c));ctx.fillRect(x-body/2,yy1,body,Math.max(1,yy2-yy1));
  });
- const box=document.createElement("div");
- box.style.height="620px";
- box.appendChild(s);
- $("chart").appendChild(box);
+ function marker(p,color,isMajor){
+  const local=p.index-(raw.length-points.length);if(local<0||local>=points.length)return;
+  const x=pad.l+step*(local+.5),yy=y(p.price),isLow=p.side==="low";
+  ctx.save();ctx.fillStyle=color;ctx.strokeStyle=color;ctx.beginPath();
+  if(isLow){ctx.moveTo(x,yy+5);ctx.lineTo(x-5,yy+14);ctx.lineTo(x+5,yy+14);}
+  else{ctx.moveTo(x,yy-5);ctx.lineTo(x-5,yy-14);ctx.lineTo(x+5,yy-14);}
+  ctx.closePath();ctx.fill();
+  if(isMajor){ctx.font="bold 10px sans-serif";ctx.textAlign="center";ctx.fillText(p.price.toFixed(1),x,isLow?yy+25:yy-19);}
+  ctx.restore();
+ }
+ if(overlay){overlay.minor.forEach(p=>marker(p,"#48c7e8",false));overlay.major.forEach(p=>marker(p,"#f3c65e",true));}
+ const first=points[0],last=points[points.length-1];
+ const timeVal=v=>{if(v===undefined||v===null)return "";const n=Number(v),d=new Date(Number.isFinite(n)?(n<1e12?n*1000:n):v);return Number.isNaN(d.getTime())?"":new Intl.DateTimeFormat("ja-JP",{timeZone:"Asia/Tokyo",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}).format(d);};
+ ctx.fillStyle="#9eabbc";ctx.font="10px sans-serif";ctx.textAlign="left";ctx.fillText(timeVal(first.t??first.time??first.timestamp),pad.l,h-8);
+ ctx.textAlign="right";ctx.fillText(timeVal(last.t??last.time??last.timestamp),w-pad.r,h-8);
+ if(status)status.textContent="表示："+points.length+"本 ／ 最新足："+timeVal(last.t??last.time??last.timestamp)+" ／ "+(fib?"自動Fib・スイング表示":"スイング確定待ち");
+}
+window.addEventListener("resize",()=>drawMainChart(window.currentChartPoints||[]));
+
+function loadChart(){
+ // 独自チャートはloadAnalysisで取得したOHLCデータを描画します。
+ drawMainChart(window.currentChartPoints||[]);
+
 }
 
 function parseMarketTime(v){
@@ -234,13 +271,18 @@ async function loadAnalysis(){
    const grouped=[];
    for(let i=0;i<points.length;i+=4){
     const part=points.slice(i,i+4);
-    if(part.length)grouped.push({c:Number(part[part.length-1].c)});
+    if(part.length)grouped.push({
+     t:part[0].t??part[0].time??part[0].timestamp,
+     o:Number(part[0].o),h:Math.max(...part.map(x=>Number(x.h))),
+     l:Math.min(...part.map(x=>Number(x.l))),c:Number(part[part.length-1].c)
+    });
    }
    points=grouped;
   }
+  points=points.map(x=>({...x,o:Number(x.o),h:Number(x.h),l:Number(x.l),c:Number(x.c)}));
+  window.currentChartPoints=points;
   candles=points.map(x=>Number(x.c));
-  if(tf==="15m" && typeof renderSwingStructure==="function") renderSwingStructure(points);
-  else if(typeof clearSwingStructure==="function") clearSwingStructure("15分足に切り替えるとスイング構造を表示します");
+  drawMainChart(points);
   if(candles.length<30)throw Error("分析データ不足");
   const s20=average(candles,20);
   const s50=average(candles,50);
