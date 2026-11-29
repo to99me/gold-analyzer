@@ -137,7 +137,7 @@ function drawMainChart(raw){
  ctx.clearRect(0,0,w,h);ctx.fillStyle="#111b29";ctx.fillRect(0,0,w,h);
  const points=(raw||[]).filter(p=>Number.isFinite(Number(p.h))&&Number.isFinite(Number(p.l))&&Number.isFinite(Number(p.o))&&Number.isFinite(Number(p.c))).slice(-100);
  if(points.length<5){ctx.fillStyle="#9eabbc";ctx.font="13px sans-serif";ctx.fillText("ローソク足データを取得しています",16,28);return;}
- const overlay=typeof getChartOverlay==="function"?getChartOverlay(raw):null;
+ const overlay=typeof window.getChartOverlay==="function"?window.getChartOverlay(raw):null;
  let min=Math.min(...points.map(p=>Number(p.l))),max=Math.max(...points.map(p=>Number(p.h)));
  const fib=overlay?.fib;
  if(fib?.levels)fib.levels.forEach(x=>{if(x.price>min-(max-min)*.08&&x.price<max+(max-min)*.08){min=Math.min(min,x.price);max=Math.max(max,x.price);}});
@@ -177,7 +177,7 @@ function drawMainChart(raw){
  const timeVal=v=>{if(v===undefined||v===null)return "";const n=Number(v),d=new Date(Number.isFinite(n)?(n<1e12?n*1000:n):v);return Number.isNaN(d.getTime())?"":new Intl.DateTimeFormat("ja-JP",{timeZone:"Asia/Tokyo",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}).format(d);};
  ctx.fillStyle="#9eabbc";ctx.font="10px sans-serif";ctx.textAlign="left";ctx.fillText(timeVal(first.t??first.time??first.timestamp),pad.l,h-8);
  ctx.textAlign="right";ctx.fillText(timeVal(last.t??last.time??last.timestamp),w-pad.r,h-8);
- if(status)status.textContent="表示："+points.length+"本 ／ 最新足："+timeVal(last.t??last.time??last.timestamp)+" ／ "+(fib?"自動Fib・スイング表示":"スイング確定待ち");
+ if(status)status.textContent="表示："+points.length+"本 ／ 最新足："+timeVal(last.t??last.time??last.timestamp)+" ／ "+(overlay?"Major "+overlay.major.length+" ／ Minor "+overlay.minor.length+" ／ "+(fib?"自動Fib表示":"Fib確定待ち"):"SMC読込待ち");
 }
 window.addEventListener("resize",()=>drawMainChart(window.currentChartPoints||[]));
 
