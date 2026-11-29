@@ -196,6 +196,12 @@
   el.textContent=lines.join("\n");
   el.style.borderLeft="3px solid "+trendColor;
  }
+ window.getChartOverlay = function(raw) {
+  const points=(raw||[]).filter(valid);
+  if(points.length<12)return {major:[],minor:[],fib:null};
+  const result=detect(points);
+  return {major:result.major,minor:result.minor,fib:getFibonacci(result.major)};
+ };
  window.renderMultiTimeframe = function(hourlyRaw, fifteenRaw) {
   const h=structureSummary(hourlyRaw,MAJOR,MAJOR);
   const m=structureSummary(fifteenRaw,MINOR,MINOR);
