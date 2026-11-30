@@ -174,7 +174,22 @@
   }
   const last=points[points.length-1];
   const low=l.length?l[l.length-1]:null, high=h.length?h[h.length-1]:null;
-  return {ready:true,trend,detail,last:Number(last.c),low,high,
+  // 東京時間の当日高値・安値を、確定スイングとは別に集計
+  const toMillis=v=>{
+   if(v===undefined||v===null||v==="")return NaN;
+   const n=Number(v);
+   if(Number.isFinite(n))return n<1e12?n*1000:n;
+   const d=new Date(v);return Number.isNaN(d.getTime())?NaN:d.getTime();
+  };
+  const lastMs=toMillis(last.t??last.time??last.timestamp);
+  const dayKey=Number.isFinite(lastMs)?new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(lastMs)):null;
+  const today=points.filter(p=>{
+   const ms=toMillis(p.t??p.time??p.timestamp);
+   return dayKey&&Number.isFinite(ms)&&new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(ms))===dayKey;
+  });
+  const dayHigh=today.length?Math.max(...today.map(p=>Number(p.h))):null;
+  const dayLow=today.length?Math.min(...today.map(p=>Number(p.l))):null;
+  return {ready:true,trend,detail,last:Number(last.c),low,high,dayHigh,dayLow,
    previousHigh:h.length===2?h[0]:null,previousLow:l.length===2?l[0]:null,
    lowTime:low?formatCandleTime(points[low.index].t??points[low.index].time??points[low.index].timestamp):"--",
    highTime:high?formatCandleTime(points[high.index].t??points[high.index].time??points[high.index].timestamp):"--",
@@ -189,9 +204,10 @@
   const lines=[
    label+"トレンド："+data.trend+"（"+data.detail+"）",
    "最新足終値："+data.last.toFixed(2)+" ／ 足時刻："+data.lastTime,
-   "直近押し安値："+(data.low?data.low.price.toFixed(2)+" ／ "+data.lowTime:"未確定"),
-   "直近戻り高値："+(data.high?data.high.price.toFixed(2)+" ／ "+data.highTime:"未確定"),
-   "前回高値："+(data.previousHigh?data.previousHigh.price.toFixed(2):"--")+" ／ 前回安値："+(data.previousLow?data.previousLow.price.toFixed(2):"--")
+   "当日高値："+(data.dayHigh!==null?data.dayHigh.toFixed(2):"--")+" ／ 当日安値："+(data.dayLow!==null?data.dayLow.toFixed(2):"--"),
+   "直近確定スイング安値："+(data.low?data.low.price.toFixed(2)+" ／ "+data.lowTime:"未確定"),
+   "直近確定スイング高値："+(data.high?data.high.price.toFixed(2)+" ／ "+data.highTime:"未確定"),
+   "前回スイング高値："+(data.previousHigh?data.previousHigh.price.toFixed(2):"--")+" ／ 前回安値："+(data.previousLow?data.previousLow.price.toFixed(2):"--")
   ];
   el.textContent=lines.join("\n");
   el.style.borderLeft="3px solid "+trendColor;
