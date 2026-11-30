@@ -215,13 +215,11 @@
  function getMajorDeclineFibonacci(raw) {
   const points=(raw||[]).filter(valid);
   if(points.length<12)return null;
-
-  // 直近30日を対象に、最高値からその後の最安値までの大きな下降波を採用
+  // ヒゲの先端を使用。直近30日内の最安値から、その後の最高値までを上昇波として採用。
   const last=points[points.length-1];
-  const lastTime=Number(last.t??last.time??last.timestamp);
-  const cutoff=Number.isFinite(lastTime)
-   ? (lastTime<1e12?lastTime*1000:lastTime)-30*24*60*60*1000
-   : null;
+  const rawLast=Number(last.t??last.time??last.timestamp);
+  const lastMs=Number.isFinite(rawLast)?(rawLast<1e12?rawLast*1000:rawLast):NaN;
+  const cutoff=Number.isFinite(lastMs)?lastMs-30*24*60*60*1000:null;
   let scoped=points.map((p,index)=>({p,index})).filter(x=>{
    if(cutoff===null)return x.index>=Math.max(0,points.length-200);
    const rawTime=Number(x.p.t??x.p.time??x.p.timestamp);
@@ -229,24 +227,17 @@
    return !Number.isFinite(ms)||ms>=cutoff;
   });
   if(scoped.length<12)scoped=points.map((p,index)=>({p,index})).slice(-200);
-
-  let high=scoped[0], lowAfter=null;
-  for(const x of scoped){
-   if(Number(x.p.h)>Number(high.p.h))high=x;
-  }
-  for(const x of scoped){
-   if(x.index>high.index && (!lowAfter||Number(x.p.l)<Number(lowAfter.p.l)))lowAfter=x;
-  }
-  if(!lowAfter)return null;
-  const start={index:high.index,side:"high",price:Number(high.p.h),confirmed:true};
-  const end={index:lowAfter.index,side:"low",price:Number(lowAfter.p.l),confirmed:true};
-  const span=start.price-end.price;
+  let low=scoped[0], highAfter=null;
+  for(const x of scoped)if(Number(x.p.l)<Number(low.p.l))low=x;
+  for(const x of scoped)if(x.index>low.index&&(!highAfter||Number(x.p.h)>Number(highAfter.p.h)))highAfter=x;
+  if(!highAfter)return null;
+  const start={index:low.index,side:"low",price:Number(low.p.l),confirmed:true};
+  const end={index:highAfter.index,side:"high",price:Number(highAfter.p.h),confirmed:true};
+  const span=end.price-start.price;
   if(!Number.isFinite(span)||span<=0)return null;
   const ratios=[0,.236,.382,.5,.618,.786,1];
-  return {
-   start,end,direction:"大きな下降波の戻り",
-   levels:ratios.map(r=>({ratio:r,price:end.price+span*r}))
-  };
+  return {start,end,direction:"大きな上昇波の押し目",
+   levels:ratios.map(r=>({ratio:r,price:end.price-span*r}))};
  }
  window.getChartOverlay = function(raw) {
   const points=(raw||[]).filter(valid);
