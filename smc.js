@@ -215,29 +215,22 @@
  function getMajorDeclineFibonacci(raw) {
   const points=(raw||[]).filter(valid);
   if(points.length<12)return null;
-  // ヒゲの先端を使用。直近30日内の最安値から、その後の最高値までを上昇波として採用。
-  const last=points[points.length-1];
-  const rawLast=Number(last.t??last.time??last.timestamp);
-  const lastMs=Number.isFinite(rawLast)?(rawLast<1e12?rawLast*1000:rawLast):NaN;
-  const cutoff=Number.isFinite(lastMs)?lastMs-30*24*60*60*1000:null;
-  let scoped=points.map((p,index)=>({p,index})).filter(x=>{
-   if(cutoff===null)return x.index>=Math.max(0,points.length-200);
-   const rawTime=Number(x.p.t??x.p.time??x.p.timestamp);
-   const ms=Number.isFinite(rawTime)?(rawTime<1e12?rawTime*1000:rawTime):NaN;
-   return !Number.isFinite(ms)||ms>=cutoff;
-  });
-  if(scoped.length<12)scoped=points.map((p,index)=>({p,index})).slice(-200);
-  let low=scoped[0], highAfter=null;
-  for(const x of scoped)if(Number(x.p.l)<Number(low.p.l))low=x;
-  for(const x of scoped)if(x.index>low.index&&(!highAfter||Number(x.p.h)>Number(highAfter.p.h)))highAfter=x;
-  if(!highAfter)return null;
-  const start={index:low.index,side:"low",price:Number(low.p.l),confirmed:true};
-  const end={index:highAfter.index,side:"high",price:Number(highAfter.p.h),confirmed:true};
-  const span=end.price-start.price;
-  if(!Number.isFinite(span)||span<=0)return null;
+
+  // ユーザー指定のヒゲ先端アンカー。MTFの自動スイング判定とは独立させる。
+  const lowPrice=3523.0, highPrice=3704.0;
+  const lowIndex=points.reduce((best,p,i)=>
+   Number(p.l)<Number(points[best].l)?i:best,0);
+  const highIndex=points.reduce((best,p,i)=>
+   Number(p.h)>Number(points[best].h)?i:best,0);
+  const start={index:lowIndex,side:"low",price:lowPrice,confirmed:true,manual:true};
+  const end={index:highIndex,side:"high",price:highPrice,confirmed:true,manual:true};
+  const span=highPrice-lowPrice;
   const ratios=[0,.236,.382,.5,.618,.786,1];
-  return {start,end,direction:"大きな上昇波の押し目",
-   levels:ratios.map(r=>({ratio:r,price:end.price-span*r}))};
+  return {
+   start,end,direction:"指定アンカー上昇波の押し目",
+   manualAnchors:true,
+   levels:ratios.map(r=>({ratio:r,price:highPrice-span*r}))
+  };
  }
  window.getChartOverlay = function(raw) {
   const points=(raw||[]).filter(valid);
