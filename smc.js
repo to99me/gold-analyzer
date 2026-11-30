@@ -235,8 +235,12 @@
  window.getChartOverlay = function(raw) {
   const points=(raw||[]).filter(valid);
   if(points.length<12)return {major:[],minor:[],fib:null};
-  const result=detect(points);
-  return {major:result.major,minor:result.minor,fib:getMajorDeclineFibonacci(points)};
+  // Major/MinorはATRで小さすぎる波を除外し、表示数も制限する
+  const majorAll=structuredSwings(points,MAJOR,MAJOR);
+  const minorAll=structuredSwings(points,MINOR,MINOR);
+  const major=majorAll.slice(-8);
+  const minor=minorAll.slice(-16);
+  return {major,minor,fib:getMajorDeclineFibonacci(points)};
  };
  window.renderMultiTimeframe = function(hourlyRaw, fifteenRaw) {
   const h=structureSummary(hourlyRaw,MAJOR,MAJOR);
