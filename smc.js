@@ -217,7 +217,7 @@
   if(points.length<12)return null;
 
   // ユーザー指定のヒゲ先端アンカー。MTFの自動スイング判定とは独立させる。
-  const lowPrice=3523.0, highPrice=3704.0;
+  const lowPrice=3423.0, highPrice=3704.0;
   const lowIndex=points.reduce((best,p,i)=>
    Number(p.l)<Number(points[best].l)?i:best,0);
   const highIndex=points.reduce((best,p,i)=>
