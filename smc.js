@@ -240,7 +240,7 @@
   const minorAll=structuredSwings(points,MINOR,MINOR);
   const major=majorAll.slice(-8);
   const minor=minorAll.slice(-16);
-  return {major,minor,fib:getMajorDeclineFibonacci(points)};
+  return {major,minor,fib:null};
  };
  window.renderMultiTimeframe = function(hourlyRaw, fifteenRaw) {
   const h=structureSummary(hourlyRaw,MAJOR,MAJOR);
