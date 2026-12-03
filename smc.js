@@ -212,27 +212,7 @@
   el.textContent=lines.join("\n");
   el.style.borderLeft="3px solid "+trendColor;
  }
- function getMajorDeclineFibonacci(raw) {
-  const points=(raw||[]).filter(valid);
-  if(points.length<12)return null;
-
-  // ユーザー指定のヒゲ先端アンカー。MTFの自動スイング判定とは独立させる。
-  const lowPrice=3423.0, highPrice=3704.0;
-  const lowIndex=points.reduce((best,p,i)=>
-   Number(p.l)<Number(points[best].l)?i:best,0);
-  const highIndex=points.reduce((best,p,i)=>
-   Number(p.h)>Number(points[best].h)?i:best,0);
-  const start={index:lowIndex,side:"low",price:lowPrice,confirmed:true,manual:true};
-  const end={index:highIndex,side:"high",price:highPrice,confirmed:true,manual:true};
-  const span=highPrice-lowPrice;
-  const ratios=[0,.236,.382,.5,.618,.786,1];
-  return {
-   start,end,direction:"指定アンカー上昇波の押し目",
-   manualAnchors:true,
-   levels:ratios.map(r=>({ratio:r,price:highPrice-span*r}))
-  };
- }
- window.getChartOverlay = function(raw) {
+window.getChartOverlay = function(raw) {
   const points=(raw||[]).filter(valid);
   if(points.length<12)return {major:[],minor:[],fib:null};
   // Major/MinorはATRで小さすぎる波を除外し、表示数も制限する
